@@ -111,7 +111,11 @@ Danh mục, luật và dữ liệu tài khoản chỉ lưu trong `data/` trên m
 ```
 main.py                 điểm chạy
 src/vnmkt/
+  cli.py, config.py     các lệnh dòng lệnh, đọc cấu hình .env
   ssi.py, pipeline.py   gọi SSI (chỉ đọc), tải dữ liệu
+  access.py             kiểm tra quyền tài khoản và WebSocket
+  account.py            đọc danh mục, ký quỹ, lệnh đã khớp từ tài khoản SSI
+  auto.py               chế độ tự động: ghi trong giờ giao dịch, cập nhật kho khi SSI công bố
   store.py              kho Parquet (DuckDB truy vấn), ghi dữ liệu thời gian thực
   recorder.py           WebSocket -> kho
   tick_quality.py       kiểm tra chất lượng dữ liệu thời gian thực
