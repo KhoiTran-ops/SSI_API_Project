@@ -47,3 +47,15 @@ def test_foreign_room_message_is_recorded():
     topic, rec = recorder.normalize(msg)
     assert topic == "room" and rec["symbol"] == "HPG" and rec["current_room"] == 40
     assert rec["buy_val"] == 20_450_000 and rec["sell_qty"] == 500 and rec["time"].hour == 13
+
+
+def test_connection_events_are_logged_and_failure_stops(tmp_path):
+    from types import SimpleNamespace
+    from vnmkt.store import TickWriter
+    rec = recorder.Recorder(md=None, writer=TickWriter(tmp_path), symbols=["HPG"], indices=[])
+    rec._on_connection(SimpleNamespace(state="connected", reconnect_count=0, error=None))
+    rec._on_connection(SimpleNamespace(state="disconnected", reconnect_count=0, error=None))
+    rec._on_connection(SimpleNamespace(state="reconnected", reconnect_count=1, error=None))
+    assert [s for _, s in rec.connection] == ["connected", "disconnected", "reconnected"] and not rec.failed.is_set()
+    rec._on_connection(SimpleNamespace(state="failed", reconnect_count=1, error=RuntimeError("auth")))
+    assert rec.failed.is_set()

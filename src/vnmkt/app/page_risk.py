@@ -29,8 +29,6 @@ def layout() -> html.Div:
                 ui.panel("Chỉ số rủi ro theo mã", html.Div(id="rk-table")),
             ], className="grid-narrow-wide"),
             ui.panel(f"Phân rã theo nhóm ngành so với {risk.REFERENCE_NAME}", html.Div(id="rk-brinson")),
-            html.Div([html.Details([html.Summary("Cách tính và giới hạn"), html.Div(id="rk-method", className="disclosure-body")],
-                                   className="disclosure")], className="panel"),
         ]),
     ], className="page")
 
@@ -53,7 +51,7 @@ def tiles(rep: risk.RiskReport, att: risk.Attribution, leverage: float) -> list:
         on_equity,
         ui.tile("Beta so với VN-Index", number(rep.beta, 2),
                 f"{pct(rep.systematic_share, 0)} phương sai do thị trường"),
-        ui.tile("Lợi suất giai đoạn", pct(att.portfolio_return, signed=True), "Giả định giữ nguyên danh mục hiện tại"),
+        ui.tile("Lợi suất trong kỳ", pct(att.portfolio_return, signed=True), "Giả định giữ nguyên danh mục hiện tại"),
     ]
 
 
@@ -114,29 +112,16 @@ def brinson_view(att: risk.Attribution) -> html.Div:
                                "Lợi suất chỉ số", "Phân bổ", "Chọn mã", "Tương tác"], rows)], className="compare")
 
 
-def method(rep: risk.RiskReport, att: risk.Attribution) -> list:
-    return [html.Ul([
-        html.Li("Tính lợi suất ngày từ giá đóng cửa đã điều chỉnh theo sự kiện quyền, gồm cổ tức tiền mặt. Dùng 250 phiên "
-                "để quy đổi độ biến động và hiệp phương sai về năm. Chỉ dùng phiên có giá của tất cả các mã."),
-        html.Li("Theo Euler, đóng góp rủi ro của mỗi mã = tỷ trọng × độ biến động biên. Tổng đóng góp bằng độ biến động danh mục."),
-        html.Li("Độ biến động năm trên tài sản ròng = độ biến động phần cổ phiếu × đòn bẩy (giá trị danh mục / tài sản ròng)."),
-        html.Li("Phân rã theo Brinson, Hood và Beebower (1986) dùng nhóm ngành ICB cấp 2 và giả định giữ nguyên khối lượng "
-                f"hiện tại suốt giai đoạn. Mốc đối chiếu là {risk.REFERENCE_NAME}, tính từ mọi cổ phiếu HOSE với trọng số "
-                "bằng số cổ phiếu niêm yết hiện tại × giá đầu kỳ."),
-        html.Li("Kết quả đo lường rủi ro trong quá khứ, không dùng để dự báo."),
-    ], style={"margin": 0, "paddingLeft": "18px", "color": "var(--text-2)", "fontSize": "13px", "lineHeight": 1.7})]
-
-
 def register(app) -> None:
     @app.callback(Output("rk-lede", "children"), Output("rk-body", "style"), Output("rk-tiles", "children"),
                   Output("rk-contrib", "figure"), Output("rk-contrib", "style"), Output("rk-table", "children"),
-                  Output("rk-brinson", "children"), Output("rk-method", "children"),
+                  Output("rk-brinson", "children"),
                   Input("portfolio", "data"), Input("rk-window", "value"), Input("theme", "data"))
     def run(current, window, theme):
         p = from_dict(current)
         hide = {"display": "none"}
         if not p.holdings:
-            return "Thêm cổ phiếu ở trang Danh mục để xem rủi ro.", hide, [], {}, {}, None, None, None
+            return "Thêm cổ phiếu vào danh mục để xem phân tích rủi ro.", hide, [], {}, {}, None, None
         q, held, values = _holdings(p)
         sessions = int(window or 250)
         try:
@@ -145,11 +130,11 @@ def register(app) -> None:
                 rep = risk.risk_report(rets, market, values / values.sum())
                 att = risk.attribution(wh, {h.symbol: h.quantity for h in held}, sessions)
         except LookupError as exc:
-            return f"Không đủ dữ liệu cho giai đoạn này ({exc}).", hide, [], {}, {}, None, None, None
+            return f"Không đủ dữ liệu cho giai đoạn này ({exc}).", hide, [], {}, {}, None, None
         lmv = float(values.sum())
         equity = lmv + p.cash - p.debt
         leverage = lmv / equity if equity > 0 else math.inf
         fig = contrib_figure(rep, theme)
         return (lede(rep, att), {"display": "flex"}, tiles(rep, att, leverage), fig,
-                {"height": f"{fig.layout.height}px"}, risk_table(rep), brinson_view(att), method(rep, att))
+                {"height": f"{fig.layout.height}px"}, risk_table(rep), brinson_view(att))
 

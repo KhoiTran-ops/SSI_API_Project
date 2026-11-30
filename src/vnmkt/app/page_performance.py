@@ -19,7 +19,7 @@ def layout() -> html.Div:
         html.Div(id="pfm-lede", className="panel lede"),
         html.Div(id="pfm-body", className="stack", children=[
             html.Div(id="pfm-tiles", className="tiles"),
-            ui.panel("Giá trị khoản đầu tư ban đầu 100 đồng", dcc.Graph(id="pfm-chart", config=LINE_CONFIG,
+            ui.panel("Giá trị của 100 đồng đầu tư ban đầu", dcc.Graph(id="pfm-chart", config=LINE_CONFIG,
                                                                       style={"height": "300px"}),
                      hint="Danh mục theo TWR"),
             html.Div([
@@ -27,12 +27,6 @@ def layout() -> html.Div:
                 ui.panel("Xu hướng chốt lãi và cắt lỗ", html.Div(id="pfm-disposition"),
                          hint="PGR và PLR theo Odean (1998)"),
             ], className="grid-wide"),
-        ]),
-        ui.method_note([
-            "TWR nối lợi suất từng ngày, loại tác động của nạp và rút tiền. IRR tính theo dòng tiền nạp, rút và giá trị cuối kỳ.",
-            "Kịch bản giữ nguyên: giữ danh mục sau ngày giao dịch đầu tiên, không giao dịch thêm.",
-            "Vào ngày có lệnh bán, lãi từ mã bán là lãi đã thực hiện, lãi từ mã còn giữ là lãi chưa thực hiện; lỗ tương tự. "
-            "PGR = lãi đã thực hiện / (lãi đã thực hiện + lãi chưa thực hiện). Kết quả kém tin cậy khi có ít lệnh bán.",
         ]),
     ], className="page")
 
@@ -52,7 +46,7 @@ def tiles(r: pf.PerformanceReport) -> list:
         ui.tile("Lợi suất theo thời gian (TWR)", pct(r.twr, signed=True), f"VN-Index {pct(r.index_return, signed=True)}"),
         ui.tile("Lợi suất theo dòng tiền (IRR)", "–" if r.irr is None else pct(r.irr, signed=True) + "/năm"),
         ui.tile("Nếu giữ nguyên danh mục", pct(r.hold_return, signed=True),
-                "TWR ngang kịch bản giữ nguyên" if abs(r.twr - r.hold_return) < 0.0005 else
+                "TWR tương đương kịch bản giữ nguyên" if abs(r.twr - r.hold_return) < 0.0005 else
                 f"TWR {'cao' if r.twr > r.hold_return else 'thấp'} hơn kịch bản giữ nguyên "
                 f"{pct(abs(r.twr - r.hold_return)).replace('%', ' điểm %')}"),
         ui.tile("Phí và thuế", money(r.costs), f"{pct(r.costs / avg / years if avg > 0 else 0)} giá trị bình quân mỗi năm"),
@@ -106,7 +100,7 @@ def realized_table(r: pf.PerformanceReport) -> html.Div:
 
 def disposition(r: pf.PerformanceReport) -> html.Div:
     if r.pgr is None and r.plr is None:
-        return html.P("Cần ít nhất một ngày có lệnh bán và vẫn nắm giữ mã khác.", className="muted")
+        return html.P("Cần ít nhất một ngày có lệnh bán và còn nắm giữ cổ phiếu khác.", className="muted")
     d = r.disposition
     verdict = ("Tỷ lệ chốt lãi cao hơn tỷ lệ cắt lỗ" if d is not None and d > 0.05 else
                "Tỷ lệ cắt lỗ cao hơn tỷ lệ chốt lãi" if d is not None and d < -0.05 else
@@ -131,7 +125,7 @@ def register(app) -> None:
         source = html.Span("Dữ liệu mô phỏng" if j.simulated else (f"Lệnh từ {j.label}" if j.label.startswith("SSI") else "Nhập thủ công"), className="chip")
         hide = {"display": "none"}
         if not j.transactions:
-            return ["Nhật ký trống. ", dcc.Link("Ghi giao dịch", href="/nhat-ky")], hide, [], {}, None, None, source
+            return ["Chưa có giao dịch trong nhật ký. ", dcc.Link("Ghi giao dịch", href="/nhat-ky")], hide, [], {}, None, None, source
         try:
             r, _ = evaluate(j)
         except PortfolioError as exc:

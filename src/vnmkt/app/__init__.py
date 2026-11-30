@@ -25,10 +25,7 @@ PAGES = [page for _, pages in NAV for page in pages]
 
 def _sidebar() -> html.Aside:
     return html.Aside([
-        html.Div([html.Div("R", className="brand-mark"),
-                  html.Div([html.Div("Rủi ro ký quỹ", className="brand-name"),
-                            html.Div("Kiểm soát rủi ro tài khoản",
-                                     className="brand-sub")])], className="brand"),
+        html.Div("QUẢN LÝ DANH MỤC", className="brand"),
         html.Nav(_nav_items(), className="nav"),
     ], className="sidebar")
 
@@ -43,7 +40,7 @@ def _nav_items() -> list:
     return items
 
 
-RUN_STATUS = {"ok": ("good", "Đã cập nhật"), "partial": ("warning", "Thiếu dữ liệu cập nhật"), "failed": ("critical", "Lỗi cập nhật")}
+RUN_STATUS = {"ok": ("good", "Đã cập nhật"), "partial": ("warning", "Cập nhật một phần"), "failed": ("critical", "Lỗi cập nhật")}
 
 
 def portfolio_source(current: dict | None) -> str:
@@ -52,11 +49,11 @@ def portfolio_source(current: dict | None) -> str:
         return "Danh mục mô phỏng"
     notes = current.get("notes") or {}
     if notes.get("source") == "ssi":
-        return f"{current.get('label', 'SSI')} · đồng bộ {str(notes.get('synced_at', ''))[11:16]} {str(notes.get('synced_at', ''))[8:10]}/{str(notes.get('synced_at', ''))[5:7]}"
-    return "Danh mục nhập tay"
+        return f"{current.get('label', 'SSI')} · Đồng bộ lúc {str(notes.get('synced_at', ''))[11:16]} {str(notes.get('synced_at', ''))[8:10]}/{str(notes.get('synced_at', ''))[5:7]}"
+    return "Danh mục nhập thủ công"
 
 
-def status_view(s: dict, source: str = "Danh mục nhập tay") -> list:
+def status_view(s: dict, source: str = "Danh mục nhập thủ công") -> list:
     """Thanh trên cùng: nguồn danh mục, ngày dữ liệu, lần cập nhật SSI, lần ghi thời gian thực."""
     if s.get("error"):
         return [html.Span("Không đọc được kho dữ liệu", className="pill critical")]
@@ -67,13 +64,16 @@ def status_view(s: dict, source: str = "Danh mục nhập tay") -> list:
         items.append(html.Span([html.Span(label, className=f"pill {tone}"),
                                 f" {s['run_at']:%H:%M %d/%m}" if s["run_at"] else ""]))
     if s["tick_at"]:
-        items.append(html.Span(f"Trong phiên {s['tick_at']:%H:%M %d/%m}"))
+        items.append(html.Span(f"Dữ liệu trong phiên lúc {s['tick_at']:%H:%M %d/%m}"))
+    from .. import auto
+    if auto.RUNNER is not None:
+        items.append(html.Span(f"Tự động: {auto.RUNNER.state}", className="chip"))
     items.append(html.Span("Dữ liệu mẫu" if s["sample"] else "SSI FastConnect", className="muted"))
     return items
 
 
 def create_app() -> Dash:
-    app = Dash(__name__, assets_folder=str(Path(__file__).parent / "assets"), title="Rủi ro ký quỹ",
+    app = Dash(__name__, assets_folder=str(Path(__file__).parent / "assets"), title="Quản lý danh mục",
                suppress_callback_exceptions=True, update_title=None)
     app.layout = html.Div([
         dcc.Location(id="url"),
@@ -81,6 +81,8 @@ def create_app() -> Dash:
         dcc.Store(id="rules", data=rules.to_dict(data.initial_rules())),
         dcc.Store(id="journal", data=performance.to_dict(data.initial_journal())),
         dcc.Store(id="theme", data="light"),
+        # Làm mới thanh trạng thái và giá trong phiên trên trang Tổng quan khi bộ ghi thời gian thực đang chạy.
+        dcc.Interval(id="clock", interval=30_000),
         _sidebar(),
         html.Main([html.Div(id="data-status", className="topbar"), html.Div(id="content"),
                    html.Footer(DISCLAIMER, className="footer")], className="main"),
@@ -93,8 +95,9 @@ def create_app() -> Dash:
             return m.matches ? 'dark' : 'light';
         }""", Output("theme", "data"), Input("url", "pathname"))
 
-    @app.callback(Output("data-status", "children"), Input("url", "pathname"), Input("portfolio", "data"))
-    def refresh_status(_, current):
+    @app.callback(Output("data-status", "children"), Input("url", "pathname"), Input("portfolio", "data"),
+                  Input("clock", "n_intervals"))
+    def refresh_status(_, current, _tick):
         return status_view(data.status(), portfolio_source(current))
 
     @app.callback(Output("content", "children"), *[Output(f"nav-{i}", "className") for i in range(len(PAGES))],

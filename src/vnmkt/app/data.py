@@ -8,7 +8,7 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
-from .. import market, performance, rules, store
+from .. import context, market, performance, rules, store
 from ..config import ROOT, data_dir
 from ..portfolio import Portfolio, load, save
 
@@ -67,7 +67,17 @@ def _quotes(key: str, symbols_: tuple[str, ...]) -> pd.DataFrame:
 
 
 def quotes(symbols_: list[str]) -> pd.DataFrame:
-    return _quotes(_key(), tuple(sorted(set(symbols_))))
+    """Giá mới nhất từng mã. Hôm nay có dữ liệu thời gian thực mà kho chưa có phiên hôm nay thì dùng giá khớp gần nhất
+    (cột `live` là thời điểm khớp); khi SSI công bố dữ liệu ngày và kho được cập nhật, tự chuyển sang giá đóng cửa.
+    Giá tham chiếu cho phiên kế tiếp (`ref`) lấy theo giá khớp gần nhất (UPCoM: gần đúng, chính xác là giá bình quân)."""
+    q = _quotes(_key(), tuple(sorted(set(symbols_)))).copy()
+    q["live"] = pd.NaT
+    live = live_prices([s for s in q.index])
+    for s, (price, at) in live.items():
+        q.loc[s, ["price", "ref"]] = price
+        q.loc[s, "date"] = pd.Timestamp(at).date()
+        q.loc[s, "live"] = pd.Timestamp(at)
+    return q
 
 
 @lru_cache(maxsize=4)
@@ -81,6 +91,84 @@ def _path_2022(key: str, symbols_: tuple[str, ...]):
 def path_2022(symbols_: list[str]):
     start, end, returns, volume, replaced = _path_2022(_key(), tuple(symbols_))
     return start, end, returns.copy(), volume.copy(), replaced
+
+
+@lru_cache(maxsize=32)
+def _attribution(key: str, day_iso: str, items: tuple):
+    from datetime import date
+    with store.Warehouse(_root(key), read_only=True) as wh:
+        try:
+            return context.attribute_day(wh, dict(items), date.fromisoformat(day_iso))
+        except LookupError:
+            return None
+
+
+def day_attribution(quantities: dict, day):
+    """Phân tách lợi suất phiên `day` của danh mục (dùng chung trang Tổng quan và Thị trường, có bộ nhớ đệm)."""
+    if not quantities or day is None:
+        return None
+    return _attribution(_key(), day.isoformat(), tuple(sorted(quantities.items())))
+
+
+_LIVE: dict = {}
+
+
+def _live_topic(root: Path, today, topic: str) -> pd.DataFrame:
+    """Dữ liệu thời gian thực hôm nay của một topic; chỉ đọc lại khi có tệp mới hoặc tệp đổi (bộ ghi thêm tệp mỗi 30 giây)."""
+    from ..tick_quality import clean_trades, read_topic
+    folder = root / "ticks" / f"date={today.isoformat()}" / f"topic={topic}"
+    files = sorted(folder.glob("*.parquet")) if folder.exists() else []
+    sig = tuple((f.name, f.stat().st_mtime_ns) for f in files)
+    cached = _LIVE.get((str(folder)))
+    if cached is None or cached[0] != sig:
+        frame = clean_trades(root, today) if topic == "trade" else read_topic(root, today, topic)
+        _LIVE[str(folder)] = cached = (sig, frame)
+    return cached[1]
+
+
+def _live_trades(root: Path, today):
+    return _live_topic(root, today, "trade")
+
+
+def live_session():
+    """Hôm nay, nếu đã có dữ liệu thời gian thực mà kho chưa có phiên hôm nay (SSI chưa công bố dữ liệu ngày)."""
+    from datetime import datetime
+    from ..config import VN_TZ
+    today = datetime.now(VN_TZ).date()
+    session = last_session()
+    if session is not None and today <= session:
+        return None
+    folder = lake()[0] / "ticks" / f"date={today.isoformat()}"
+    return today if (folder / "topic=index").exists() or (folder / "topic=trade").exists() else None
+
+
+def live_index(today, index: str = "VNINDEX"):
+    """Bản ghi chỉ số mới nhất trong phiên (value, change_pct, advances, declines, ...), hoặc None."""
+    try:
+        frame = _live_topic(lake()[0], today, "index")
+    except (OSError, ValueError, duckdb.Error):
+        return None
+    if frame.empty:
+        return None
+    frame = frame[frame["index"] == index]
+    return frame.sort_values(["time", "received_at"], kind="stable").iloc[-1] if len(frame) else None
+
+
+def live_room(today, symbols: list[str]) -> pd.DataFrame:
+    """Khối ngoại trong phiên theo mã: lũy kế mua/bán và room, bản ghi mới nhất của từng mã."""
+    try:
+        frame = _live_topic(lake()[0], today, "room")
+    except (OSError, ValueError, duckdb.Error):
+        return pd.DataFrame()
+    if frame.empty:
+        return frame
+    frame = frame[frame["symbol"].isin(symbols)]
+    return frame.sort_values(["time", "received_at"], kind="stable").groupby("symbol").tail(1).set_index("symbol")
+
+
+def last_closes(symbols_: list[str]) -> pd.Series:
+    """Giá đóng cửa phiên cuối trong kho (không thay bằng giá trong phiên)."""
+    return _quotes(_key(), tuple(sorted(set(symbols_))))["price"]
 
 
 @lru_cache(maxsize=1)
@@ -180,13 +268,12 @@ def live_prices(symbols: list[str]) -> dict:
     Trả {mã: (giá, thời điểm)}; không có dữ liệu thì rỗng. Bỏ dòng trùng và giá không dương (tick_quality)."""
     from datetime import datetime
     from ..config import VN_TZ
-    from ..tick_quality import clean_trades
     today = datetime.now(VN_TZ).date()
     session = last_session()
     if not symbols or (session is not None and today <= session):
         return {}
     try:
-        trades = clean_trades(lake()[0], today)
+        trades = _live_trades(lake()[0], today)
     except (OSError, ValueError, duckdb.Error):  # tệp đang được gộp cuối phiên: lần làm mới sau sẽ đọc lại
         return {}
     if trades.empty:
@@ -205,14 +292,20 @@ def sync_from_ssi(current_portfolio: dict, current_journal: dict, account_type: 
     from ..config import VN_TZ, credentials
     from ..portfolio import from_dict, to_dict
     from ..ssi import MarketData
-    busy = ssi_session_busy()
-    if busy:
-        raise RuntimeError(busy)
+    from .. import auto
     old = performance.from_dict(current_journal)
     if old.simulated:
         old = performance.Journal()
-    with MarketData(*credentials()) as md:
-        res = account.sync(md, account_type, from_dict(current_portfolio), old, lake()[0], datetime.now(VN_TZ).date())
+    args = (account_type, from_dict(current_portfolio), old, lake()[0], datetime.now(VN_TZ).date())
+    if auto.RUNNER is not None:   # chế độ tự động đang giữ phiên đăng nhập: dùng chung, không đăng nhập lần hai
+        with auto.RUNNER.lock:
+            res = account.sync(auto.RUNNER.md, *args)
+    else:
+        busy = ssi_session_busy()
+        if busy:
+            raise RuntimeError(busy)
+        with MarketData(*credentials()) as md:
+            res = account.sync(md, *args)
     for path in (user_portfolio_path(), journal_path()):
         if path.exists():
             path.with_suffix(".json.bak").write_bytes(path.read_bytes())
@@ -226,11 +319,11 @@ def ssi_session_busy() -> str | None:
     from datetime import datetime
     s = status()
     if s.get("tick_at") is not None and (datetime.now() - s["tick_at"]).total_seconds() < 90:
-        return "Đang ghi dữ liệu thời gian thực (lệnh record). Đồng bộ sau khi ghi xong vì mỗi khóa chỉ có một phiên đăng nhập."
+        return "Ứng dụng đang ghi dữ liệu trong phiên (lệnh record). Mỗi khóa SSI chỉ hỗ trợ một phiên đăng nhập. Hãy đồng bộ sau khi ghi xong."
     root, sample = lake()
     if not sample:
         try:
             store._WriteLock(root).release()
         except store.WarehouseBusy:
-            return "Đang cập nhật dữ liệu thị trường (lệnh update). Đồng bộ sau khi cập nhật xong."
+            return "Ứng dụng đang cập nhật dữ liệu thị trường (lệnh update). Hãy đồng bộ sau khi cập nhật xong."
     return None

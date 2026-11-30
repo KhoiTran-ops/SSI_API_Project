@@ -156,8 +156,15 @@ def record(args: argparse.Namespace) -> int:
         symbols = portfolio.load(path if path.exists() else ROOT / "data_sample" / "portfolio.json").symbols
     writer = store.TickWriter(data_dir() / "lake")
     with MarketData(*credentials()) as md:
-        counts = recorder.Recorder(md, writer, symbols, ["VNINDEX"]).run(args.minutes * 60)
+        rec = recorder.Recorder(md, writer, symbols, ["VNINDEX"])
+        counts = rec.run(args.minutes * 60)
     print(f"Đã ghi {sum(counts.values())} thông điệp: {counts}")
+    drops = [f"{at:%H:%M:%S} {state}" for at, state in rec.connection if state != "connected"]
+    if drops:
+        print("Kết nối: " + "; ".join(drops))
+    if rec.failed.is_set():
+        print("WebSocket không kết nối lại được, đã dừng sớm.", file=sys.stderr)
+        return 1
     return 0
 
 
@@ -181,9 +188,25 @@ def tick_check(args: argparse.Namespace) -> int:
 
 
 def run(args: argparse.Namespace) -> int:
-    """Mở giao diện trên máy này (127.0.0.1); không cần khóa SSI vì chỉ đọc kho."""
+    """Mở giao diện trên máy này (127.0.0.1). --auto: kèm ghi thời gian thực và tự cập nhật kho (cần khóa SSI)."""
     from .app import run as serve
+    if args.auto:
+        from . import auto
+        md = MarketData(*credentials()).__enter__()   # giữ phiên đăng nhập suốt thời gian chạy giao diện
+        auto.start(md)
     serve(port=args.port, debug=args.debug)
+    return 0
+
+
+def auto_mode(_: argparse.Namespace) -> int:
+    """Chạy riêng chế độ tự động (không mở giao diện): ghi trong giờ giao dịch, cập nhật kho khi SSI công bố."""
+    from . import auto
+    with MarketData(*credentials()) as md:
+        runner = auto.AutoRunner(md)
+        try:
+            runner.run()
+        except KeyboardInterrupt:
+            runner.stop_event.set()
     return 0
 
 
@@ -254,7 +277,10 @@ def main(argv: list[str] | None = None) -> int:
     srv = sub.add_parser("run", help="mở giao diện tại http://127.0.0.1:<port>")
     srv.add_argument("--port", type=int, default=8061)
     srv.add_argument("--debug", action="store_true", help="chế độ phát triển của Dash (tự tải lại)")
+    srv.add_argument("--auto", action="store_true",
+                     help="kèm ghi thời gian thực trong giờ giao dịch và tự cập nhật kho khi SSI công bố")
     srv.set_defaults(func=run)
+    sub.add_parser("auto", help="chỉ chạy chế độ tự động (ghi thời gian thực, tự cập nhật kho)").set_defaults(func=auto_mode)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     # httpx ghi cả URL kèm tham số (có số tài khoản) ở mức INFO: không được in ra.

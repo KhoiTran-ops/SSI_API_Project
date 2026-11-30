@@ -61,7 +61,15 @@ Phương pháp, công thức, nguồn số liệu và giới hạn: [docs/thiet-
    python main.py check-access --seconds 60
    ```
 
-4. Ghi dữ liệu thời gian thực trong giờ giao dịch (khớp lệnh, ba bước giá, VN-Index) vào `data/lake/ticks`:
+4. Chạy giao diện ở chế độ tự động: trong giờ giao dịch tự ghi dữ liệu thời gian thực (mã trong danh mục và 30 mã HOSE
+   giao dịch nhiều nhất), mọi trang dùng giá khớp mới nhất; sau phiên tự cập nhật kho ngay khi SSI công bố dữ liệu
+   ngày, giao diện tự chuyển sang giá đóng cửa chính thức:
+
+   ```bash
+   python main.py run --auto
+   ```
+
+   Hoặc chỉ ghi dữ liệu thời gian thực (khớp lệnh, ba bước giá, VN-Index, khối ngoại) vào `data/lake/ticks`:
 
    ```bash
    python main.py record --minutes 30
@@ -82,7 +90,8 @@ Danh mục, luật và dữ liệu tài khoản chỉ lưu trong `data/` trên m
 
 | Lệnh | Việc |
 |---|---|
-| `run [--port]` | Mở giao diện (chỉ trên 127.0.0.1) |
+| `run [--port] [--auto]` | Mở giao diện (chỉ trên 127.0.0.1); `--auto` kèm ghi thời gian thực trong giờ giao dịch và tự cập nhật kho khi SSI công bố dữ liệu ngày |
+| `auto` | Chỉ chạy chế độ tự động, không mở giao diện |
 | `update [--full]` | Tải hoặc cập nhật dữ liệu thị trường |
 | `record [--minutes] [--symbols]` | Ghi dữ liệu thời gian thực |
 | `check` / `check-access` | Kiểm tra kết nối, quyền tài khoản, WebSocket |

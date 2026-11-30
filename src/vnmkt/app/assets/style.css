@@ -62,11 +62,7 @@ a { color: var(--accent); text-decoration: none; }
 .shell { display: grid; grid-template-columns: 232px 1fr; min-height: 100vh; }
 .sidebar { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 24px;
   padding: 20px 14px; border-right: 1px solid var(--border); background: var(--surface); }
-.brand { display: flex; align-items: center; gap: 10px; padding: 0 8px; }
-.brand-mark { width: 28px; height: 28px; border-radius: 8px; background: var(--text); color: var(--surface);
-  display: grid; place-items: center; font-weight: 700; font-size: 13px; }
-.brand-name { font-weight: 600; font-size: 14px; line-height: 1.2; }
-.brand-sub { font-size: 11.5px; color: var(--muted); line-height: 1.35; }
+.brand { padding: 0 8px; font-weight: 600; font-size: 14px; line-height: 1.2; }
 .nav { display: flex; flex-direction: column; gap: 2px; }
 .nav a { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--radius-sm);
   color: var(--text-2); font-weight: 500; }
@@ -250,7 +246,6 @@ details.disclosure > .disclosure-body { padding: 0 18px 18px; }
   .sidebar { position: static; height: auto; flex-direction: row; align-items: center; gap: 12px; padding: 10px 16px;
     border-right: none; border-bottom: 1px solid var(--border); overflow-x: auto; }
   .sidebar { flex-wrap: wrap; row-gap: 8px; }
-  .brand-sub, .brand-name { display: none; }
   .nav-group { display: none; }
   .topbar { padding: 8px 16px; }
   .nav { flex-direction: row; }

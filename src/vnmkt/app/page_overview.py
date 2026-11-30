@@ -48,7 +48,7 @@ def holdings_table(s) -> html.Div:
 def tiles(p, s, failed: int, active: int) -> list:
     ratio_tile = page_portfolio.tiles(p, s)[3]
     rule_tile = ui.tile("Luật rủi ro", "Chưa bật luật" if not active else
-                        ("Đạt tất cả" if not failed else f"{failed} vi phạm"),
+                        ("Đạt mọi luật" if not failed else f"{failed} lượt vi phạm"),
                         dcc.Link("Xem luật", href="/luat"),
                         badge=None if not active else ui.pill("fail" if failed else "pass"))
     return [ratio_tile, ui.tile("Tài sản ròng", money(s["equity"]), f"Giá trị danh mục {money(s['lmv'])} · {len(p.holdings)} mã"),
@@ -63,21 +63,18 @@ def market_card(p) -> list:
     weights = {h.symbol: h.quantity for h in p.holdings if h.symbol in q.index}
     with data.open_warehouse() as wh:
         b = context.breadth(wh, day)
-        try:
-            a = context.attribute_day(wh, weights, day) if weights else None
-        except LookupError:
-            a = None
+    a = data.day_attribution(weights, day)
     port = pct(a.portfolio_return, 2, signed=True) if a is not None and len(a.table) else "–"
     return [html.Div([html.H2(f"Phiên {day:%d/%m/%Y}"), dcc.Link("Thị trường ›", href="/thi-truong")],
                      className="card-head"),
             html.Div([_kv("VN-Index", pct(b.index_pct, 2, signed=True) if b.index_pct is not None else "–"),
                       _kv("Danh mục", port),
-                      _kv("Tăng / giảm", f"{number(b.advances)} / {number(b.declines)}" if b.advances is not None else "–")],
+                      _kv("Mã tăng / giảm", f"{number(b.advances)} / {number(b.declines)}" if b.advances is not None else "–")],
                      className="kv-row")]
 
 
 def floor_card(p) -> list:
-    head = html.Div([html.H2("Nếu giảm sàn 1 phiên"), dcc.Link("Kịch bản ›", href=f"{page_stress.PATH}?kb=floor1")],
+    head = html.Div([html.H2("Kịch bản giảm sàn 1 phiên"), dcc.Link("Kịch bản ›", href=f"{page_stress.PATH}?kb=floor1")],
                     className="card-head")
     q = data.quotes(p.symbols)
     held = p.with_holdings([h for h in p.holdings if h.symbol in q.index])
@@ -101,8 +98,8 @@ def register(app) -> None:
     @app.callback(Output("ov-tiles", "children"), Output("ov-holdings", "children"),
                   Output("ov-weights", "figure"), Output("ov-weights", "style"), Output("ov-source", "children"),
                   Output("ov-market", "children"), Output("ov-floor", "children"),
-                  Input("portfolio", "data"), Input("rules", "data"), Input("theme", "data"))
-    def render(current, current_rules, theme):
+                  Input("portfolio", "data"), Input("rules", "data"), Input("theme", "data"), Input("clock", "n_intervals"))
+    def render(current, current_rules, theme, _tick):
         p = from_dict(current)
         s = page_portfolio.summary(p)
         q = data.quotes(p.symbols)

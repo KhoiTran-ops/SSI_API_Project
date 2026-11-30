@@ -16,7 +16,7 @@ PERCENT_RULES = ("max_symbol_weight", "max_sector_weight", "min_margin_ratio")
 HELP = {
     "max_symbol_weight": "Tỷ trọng tính theo giá trị danh mục",
     "max_sector_weight": "Nhóm ngành theo ICB cấp 2",
-    "min_margin_ratio": "Chỉ áp dụng khi có dư nợ ròng",
+    "min_margin_ratio": "Chỉ áp dụng khi dư nợ ròng dương",
     "max_sessions_to_sell": "Giả định lệnh bán chiếm 10% khối lượng khớp mỗi phiên giảm sàn",
 }
 
@@ -43,7 +43,7 @@ def layout(current_rules: dict) -> html.Div:
                      html.Div([html.Button("Lưu trên máy", id="rl-save", className="btn primary", n_clicks=0),
                                html.Span(id="rl-msg", className="message", role="status")],
                               className="row", style={"marginTop": "14px", "alignItems": "center"}),
-                     hint="Để trống là tắt"),
+                     hint="Để trống ô để tắt luật"),
             ui.panel("Kiểm tra danh mục", html.Div(id="rl-status")),
         ], className="grid-even"),
     ], className="page")

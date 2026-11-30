@@ -28,7 +28,9 @@ def price_hint(symbol) -> tuple[float | None, str]:
     board = exchange.board_of(row["board"])
     last = float(row["price"])
     ref = float(row["ref"]) if pd.notna(row.get("ref")) else last
-    return last, (f"{symbol} · {row['board']} · giá đóng cửa {number(last)} ngày {row['date']:%d/%m/%Y} · "
+    when = (f"giá khớp {number(last)} lúc {row['live']:%H:%M} {row['live']:%d/%m}" if pd.notna(row.get("live"))
+            else f"giá đóng cửa {number(last)} ngày {row['date']:%d/%m/%Y}")
+    return last, (f"{symbol} · {row['board']} · {when} · "
                   f"giá sàn–giá trần phiên kế tiếp {number(exchange.floor_price(board, ref))}–"
                   f"{number(exchange.ceiling_price(board, ref))}")
 
@@ -58,12 +60,12 @@ def layout(params: dict | None = None) -> html.Div:
     return html.Div([
         html.Div([html.H1("Thử lệnh")], className="page-head"),
         html.Div([
-            ui.panel("Lệnh", html.Div([
+            ui.panel("Lệnh mô phỏng", html.Div([
                 ui.segmented("wi-side", [(BUY, "Mua"), (SELL, "Bán")], pre["side"]),
                 html.Label([html.Span("Mã"), ui.symbol_dropdown("wi-symbol", data.symbols(), pre["symbol"])], className="field"),
                 html.Div(price_hint(pre["symbol"])[1], id="wi-hint", className="muted", style={"fontSize": "12px"}),
                 ui.field("Khối lượng", ui.number_input("wi-qty", pre["qty"], min_=1, placeholder="1.000")),
-                ui.field("Giá (đồng)", ui.number_input("wi-price", pre["price"], min_=0)),
+                ui.field("Giá đặt (đồng)", ui.number_input("wi-price", pre["price"], min_=0)),
                 ui.field("Phí giao dịch (%)", ui.number_input("wi-fee", 0, min_=0, max_=5)),
                 html.Button("Áp dụng vào danh mục", id="wi-apply", className="btn", n_clicks=0, disabled=True),
                 html.Div(id="wi-apply-msg", className="message", role="status"),
@@ -72,19 +74,11 @@ def layout(params: dict | None = None) -> html.Div:
                 html.Div(id="wi-lede", className="panel lede"),
                 html.Div([
                     html.Div(id="wi-warnings", className="notes"),
-                    ui.panel("Trước và sau lệnh", html.Div(id="wi-table")),
+                    ui.panel("Kết quả mô phỏng", html.Div(id="wi-table")),
                     ui.panel("Tỷ trọng trước và sau lệnh", dcc.Graph(id="wi-weights", config=GRAPH_CONFIG)),
                 ], id="wi-results", className="stack", style={"display": "none"}),
             ], className="stack"),
         ], className="split"),
-        ui.method_note([
-            "Khi mua, tiền trả = giá trị lệnh × (1 + phí). Dùng tiền mặt trước, phần thiếu cộng vào dư nợ. "
-            "Khi bán, tiền nhận = giá trị lệnh × (1 − phí − thuế 0,1%). Dùng tiền bán để trả dư nợ trước.",
-            "Tiền bán và cổ phiếu mua về tài khoản vào T+2. Khi tính tỷ lệ ký quỹ, tiền bán được tính ngay vào tài sản.",
-            "Mô phỏng tối đa 10 phiên giảm sàn liên tiếp để xác định thời điểm gọi ký quỹ. "
-            "Tính độ biến động năm từ lợi suất ngày của 250 phiên gần nhất.",
-            "Ứng dụng chỉ mô phỏng lệnh, không gửi lệnh và không kiểm tra sức mua thật, mã được ký quỹ hay hạn mức SSI.",
-        ]),
     ], className="page")
 
 
@@ -284,4 +278,4 @@ def register(app) -> None:
         verb = "mua" if side == BUY else "bán"
         # Xóa ô khối lượng để không áp cùng một lệnh hai lần khi bấm lại.
         return (to_dict(r.portfolio_after), f"Đã cập nhật danh mục theo lệnh {verb} {number(qty)} {symbol}. "
-                "Có thể lưu thay đổi ở trang Danh mục.", "message ok", None)
+                "Để lưu thay đổi, mở trang Danh mục và tài khoản.", "message ok", None)

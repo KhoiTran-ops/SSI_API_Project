@@ -45,7 +45,7 @@ def test_detects_each_problem(tmp_path):
 
 def test_no_data(tmp_path):
     r = tick_quality.check(tmp_path, DAY)
-    assert r.counts == {"trade": 0, "quote": 0, "index": 0} and r.ok
+    assert r.counts == {"trade": 0, "quote": 0, "index": 0, "room": 0} and r.ok
 
 
 def test_late_count_ignores_local_clock_offset(tmp_path):

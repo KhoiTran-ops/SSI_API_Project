@@ -9,14 +9,13 @@ import plotly.graph_objects as go
 from dash import Input, Output, State, ctx, dcc, html
 
 from .. import risk, stress
-from ..market import MAX_CHAIN_POSITION
 from ..portfolio import from_dict
 from . import data, ui
-from .theme import GRAPH_CONFIG, LINE_CONFIG, base_figure, money, number, pannable, pct, tokens
+from .theme import GRAPH_CONFIG, LINE_CONFIG, base_figure, money, pannable, pct, tokens
 
 PATH = "/kich-ban"
 SCENARIOS = [("floor1", "1 phiên giảm sàn"), ("floor3", "3 phiên giảm sàn"), ("floor5", "5 phiên giảm sàn"),
-             ("y2022", "Đợt giảm 2022"), ("custom", "Tự nhập")]
+             ("y2022", "Đợt giảm năm 2022"), ("custom", "Tự nhập")]
 BOARD_NAMES = {"HOSE": "HOSE", "HNX": "HNX", "UPCOM": "UPCoM"}
 
 
@@ -46,17 +45,13 @@ def layout(params: dict | None = None) -> html.Div:
                 dcc.Store(id="st-overrides", data={}),
                 html.Div(id="st-lede", className="panel lede"),
                 html.Div(id="st-tiles", className="tiles"),
-                ui.panel("Tỷ lệ ký quỹ qua từng phiên", dcc.Graph(id="st-ratio", config=LINE_CONFIG,
+                ui.panel("Tỷ lệ ký quỹ theo phiên", dcc.Graph(id="st-ratio", config=LINE_CONFIG,
                                                                   style={"height": "300px"})),
                 html.Div(ui.panel("Bán giải chấp theo phiên", dcc.Graph(id="st-sales", config=GRAPH_CONFIG,
                                                                         style={"height": "240px"})), id="st-sales-wrap"),
                 html.Div([
                     html.Details([html.Summary("Chi tiết theo phiên"), html.Div(id="st-table", className="disclosure-body")],
                                  className="disclosure"),
-                    html.Details([html.Summary("Cách tính và giới hạn"), html.Div([
-                        html.Div(id="st-liquidity"),
-                        html.Div(id="st-notes", className="notes", style={"marginTop": "12px"}),
-                    ], className="disclosure-body")], className="disclosure"),
                 ], className="panel"),
             ], className="stack"),
         ], className="split"),
@@ -158,7 +153,7 @@ def tiles(r: stress.StressResult, labels: list[str], kind: str) -> list:
         ui.tile("Tài sản ròng cuối kịch bản", money(end["equity"]),
                 f"{money(r.equity_change, signed=True)} ({pct(change, signed=True)})" if change is not None else None),
         ui.tile("Chưa bán được", money(r.unsold_value) if r.first_force else "–",
-                "Giá trị chưa khớp ở phiên cuối" if r.first_force else "Không phát sinh bán giải chấp"),
+                "Giá trị chưa bán được ở phiên cuối" if r.first_force else "Không phát sinh bán giải chấp"),
     ]
 
 
@@ -220,19 +215,6 @@ def session_table(r: stress.StressResult, labels: list[str]) -> html.Div:
                      "Bán được", "Không bán được"], rows)
 
 
-def liquidity_table() -> html.Div:
-    liq = data.liquidity()
-    t = liq.by_position.pivot(index="board", columns="position", values="median")
-    n = liq.by_position.groupby("board")["sessions"].sum()
-    rows = [[BOARD_NAMES.get(b, b), *[number(t.loc[b].get(k), 2) for k in range(1, MAX_CHAIN_POSITION + 1)],
-             number(n.get(b))] for b in ("HOSE", "HNX", "UPCOM") if b in t.index]
-    return html.Div([
-        html.P(f"Tỷ lệ khối lượng khớp trong phiên giảm sàn so với bình quân 20 phiên trước (trung vị từ năm "
-               f"{liq.since.year}). Áp dụng thêm hệ số riêng cho mã có ít nhất 5 phiên giảm sàn.",
-               className="text-2", style={"fontSize": "13px", "marginBottom": "8px"}),
-        ui.table(["Sàn", "Phiên đầu", "Phiên 2", "Phiên 3", "Từ phiên 4", "Số phiên"], rows)])
-
-
 # ---------------------------------------------------------------- callbacks
 def register(app) -> None:
     @app.callback(Output("st-custom", "style"), Output("st-drops-wrap", "style"), Input("st-scenario", "value"))
@@ -266,7 +248,6 @@ def register(app) -> None:
     @app.callback(
         Output("st-lede", "children"), Output("st-tiles", "children"), Output("st-ratio", "figure"),
         Output("st-sales", "figure"), Output("st-sales-wrap", "style"), Output("st-table", "children"),
-        Output("st-liquidity", "children"), Output("st-notes", "children"),
         Input("portfolio", "data"), Input("st-scenario", "value"), Input("st-drop", "value"),
         Input("st-sessions", "value"), Input("st-part", "value"), Input("st-grace", "value"),
         Input("st-tax", "value"), Input("st-fee", "value"), Input("theme", "data"), Input("st-overrides", "data"))
@@ -276,8 +257,8 @@ def register(app) -> None:
         empty.update_xaxes(visible=False)
         empty.update_yaxes(visible=False)
         if not p.holdings:
-            msg = "Thêm cổ phiếu ở trang Danh mục để chạy kịch bản."
-            return msg, [], empty, empty, {"display": "none"}, None, liquidity_table(), None
+            msg = "Thêm cổ phiếu vào danh mục để chạy kịch bản."
+            return msg, [], empty, empty, {"display": "none"}, None
         q = data.quotes(p.symbols)
         missing = [s for s in p.symbols if s not in q.index]
         if missing:
@@ -295,12 +276,6 @@ def register(app) -> None:
         rows = [{"symbol": s, "drop": v} for s, v in (edited or {}).items()]
         scenario, labels = build_scenario(kind, drop, sessions, p, rows)
         r = stress.simulate(p, q, data.liquidity(), scenario, a)
-        notes = [html.Span(n) for n in r.notes]
-        if missing:
-            notes.append(html.Span(f"Kịch bản bỏ qua mã thiếu giá: {', '.join(missing)}."))
-        notes += [html.Span("Kịch bản dùng tiền bán để giảm dư nợ ngay, không chờ T+2. Giả định không nộp thêm tiền và không tính lãi vay phát sinh."),
-                  html.Span("Khi bán giải chấp, mô phỏng bán mã thanh khoản cao trước để đưa tỷ lệ ký quỹ về ngưỡng gọi ký quỹ.")]
         show_sales = {"display": "block"} if r.first_force else {"display": "none"}
         return (lede(p, r, labels, kind), tiles(r, labels, kind), ratio_figure(p, r, labels, theme),
-                sales_figure(r, labels, theme) if r.first_force else empty, show_sales, session_table(r, labels),
-                liquidity_table(), notes)
+                sales_figure(r, labels, theme) if r.first_force else empty, show_sales, session_table(r, labels))

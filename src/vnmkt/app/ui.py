@@ -87,13 +87,6 @@ def segmented(id_, options: list[tuple[str, str]], value: str, vertical: bool = 
         options=[{"label": html.Span(label, className="seg-option"), "value": key} for key, label in options])
 
 
-def method_note(items: list[str], title: str = "Cách tính và giới hạn") -> html.Div:
-    """Khối thu gọn ở cuối trang: công thức và giới hạn, đọc khi cần, không chiếm chỗ."""
-    return html.Div(html.Details([html.Summary(title), html.Div(html.Ul([html.Li(x) for x in items], className="method"),
-                                                               className="disclosure-body")],
-                                 className="disclosure"), className="panel")
-
-
 def table(columns: list[str], rows: list[list]) -> html.Div:
     return html.Div(html.Table([html.Thead(html.Tr([html.Th(c) for c in columns])),
                                 html.Tbody([html.Tr([html.Td(v) for v in r]) for r in rows])], className="table"),

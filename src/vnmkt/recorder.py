@@ -76,7 +76,19 @@ class Recorder:
         self.symbols, self.indices = sorted(set(symbols)), sorted(set(indices))
         self.counts: dict[str, int] = {}
         self.skipped = 0
+        self.connection: list[tuple[datetime, str]] = []   # (lúc, trạng thái) mỗi lần kết nối đổi trạng thái
+        self.failed = threading.Event()
         self._lock = threading.Lock()
+
+    def _on_connection(self, event) -> None:
+        """SDK tự kết nối lại và đăng ký lại sau khi mất kết nối; ghi lại để biết khoảng trống dữ liệu."""
+        state = getattr(event, "state", str(event))
+        self.connection.append((datetime.now(VN_TZ).replace(tzinfo=None), state))
+        if state == "failed":
+            log.error("WebSocket không kết nối lại được (%s); dừng ghi", type(getattr(event, "error", None)).__name__)
+            self.failed.set()
+        elif state in ("disconnected", "reconnected"):
+            log.warning("WebSocket %s (lần kết nối lại thứ %s)", state, getattr(event, "reconnect_count", "?"))
 
     def _on_data(self, msg) -> None:
         try:
@@ -101,6 +113,7 @@ class Recorder:
             return self.md.auth.token_manager.access_token
 
         svc._ws._token_provider = fresh_token
+        svc.on_connection = self._on_connection
         svc.connect()
         svc.on_data = self._on_data
         try:
@@ -111,8 +124,8 @@ class Recorder:
             if self.indices:
                 svc.subscribe_index_summary(self.indices)
             stop = time.monotonic() + seconds
-            while time.monotonic() < stop:
-                time.sleep(min(FLUSH_SECONDS, max(stop - time.monotonic(), 0)))
+            while time.monotonic() < stop and not self.failed.is_set():
+                self.failed.wait(min(FLUSH_SECONDS, max(stop - time.monotonic(), 0)))
                 with self._lock:
                     self.writer.flush()
                 log.info("Đã ghi: %s", self.counts)

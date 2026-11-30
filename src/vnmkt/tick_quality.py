@@ -67,7 +67,8 @@ def check(root: Path, day: date, refs: dict[str, tuple[str, float]] | None = Non
     trade = read_topic(root, day, "trade")
     quote = read_topic(root, day, "quote")
     index = read_topic(root, day, "index")
-    counts = {"trade": len(trade), "quote": len(quote), "index": len(index)}
+    room = read_topic(root, day, "room")
+    counts = {"trade": len(trade), "quote": len(quote), "index": len(index), "room": len(room)}
     dup = ooo = late = abnormal = crossed = 0
     offset = 0.0
     if len(trade):

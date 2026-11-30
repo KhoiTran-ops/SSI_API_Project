@@ -72,13 +72,6 @@ def layout() -> html.Div:
                           className="row", style={"justifyContent": "space-between", "alignItems": "center",
                                                   "marginTop": "10px"})),
         dcc.Loading(html.Div(id="jr-ssi-msg", className="message", role="status"), type="dot", delay_show=200),
-        ui.method_note([
-            "Đồng bộ từ SSI đọc mọi lệnh đã khớp (kể cả khớp một phần) theo giá khớp bình quân, thay các lệnh mua/bán "
-            "trong nhật ký và giữ các dòng nạp/rút tự ghi. API không có lịch sử nạp/rút và phí từng lệnh.",
-            "Ứng dụng tự tính thuế bán 0,1%.",
-            "Không cần ghi cổ tức: lợi suất tính từ giá đã điều chỉnh, đã gồm cổ tức tiền mặt và cổ phiếu thưởng.",
-            "Cập nhật danh mục từ nhật ký thay toàn bộ mã, tiền mặt và dư nợ của danh mục bằng số tính từ nhật ký.",
-        ]),
     ], className="page")
 
 
@@ -144,7 +137,7 @@ def register(app) -> None:
                 p = from_dict(port)
                 p = replace(p, holdings=tuple(Holding(s, q) for s, q in sorted(held.items())),
                             cash=max(r.final_cash, 0.0), debt=max(-r.final_cash, 0.0), simulated=j.simulated)
-                return (no_update, f"Đã cập nhật {len(held)} mã vào danh mục. Tiền mặt và dư nợ chưa tính cổ tức tiền mặt đã nhận.", "message ok", no_update, no_update, no_update, to_dict(p))
+                return (no_update, f"Đã thay danh mục bằng {len(held)} mã từ nhật ký. Tiền mặt và dư nợ chưa tính cổ tức tiền mặt đã nhận.", "message ok", no_update, no_update, no_update, to_dict(p))
             # thêm dòng
             if not day:
                 raise PortfolioError("Chọn ngày giao dịch.")
@@ -174,7 +167,7 @@ def register(app) -> None:
         try:
             p, j, msg = data.sync_from_ssi(port, current)
         except Exception as exc:  # thiếu khóa, lỗi mạng hoặc SSI từ chối: báo lỗi, giữ nguyên dữ liệu đang dùng
-            return no_update, no_update, f"Không đồng bộ được: {exc}", "message error"
+            return no_update, no_update, f"Đồng bộ thất bại. {exc}", "message error"
         return j, p, msg, "message ok"
 
     # Kho "journal" nằm ngoài trang: thêm đường dẫn làm tín hiệu để bảng được vẽ mỗi lần mở trang.

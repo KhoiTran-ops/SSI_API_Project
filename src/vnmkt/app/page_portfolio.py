@@ -37,7 +37,7 @@ def _grid() -> dag.AgGrid:
         {"field": "pnl", "headerName": "Lãi/lỗ", "type": "rightAligned", "minWidth": 76, "flex": 1,
          "valueFormatter": {"function": "vnPercent(params)"}},
         {"field": "floor_sessions", "headerName": "Phiên bán hết", "type": "rightAligned", "minWidth": 104, "flex": 1,
-         "headerTooltip": "Số phiên giảm sàn để bán hết nếu lệnh bán chiếm 10% khối lượng khớp dự kiến mỗi phiên",
+         "headerTooltip": "Số phiên giảm sàn cần để bán hết, giả định lệnh bán chiếm 10% khối lượng khớp dự kiến mỗi phiên",
          "valueFormatter": {"function": "vnSessions(params)"}},
     ]
     return dag.AgGrid(
@@ -78,7 +78,7 @@ def layout(p: dict) -> html.Div:
                          html.Div([
                              ui.field("Tiền mặt (triệu đồng)", ui.number_input("pf-cash", p["cash"] / 1e6, min_=0)),
                              ui.field("Dư nợ ký quỹ (triệu đồng)", ui.number_input("pf-debt", p["debt"] / 1e6, min_=0),
-                                      "Gồm nợ gốc và lãi"),
+                                      "Bao gồm gốc và lãi"),
                              ui.field("Ngưỡng gọi ký quỹ (%)",
                                       ui.number_input("pf-call", round(p["call_ratio"] * 100, 2), min_=1, max_=99)),
                              ui.field("Ngưỡng bán giải chấp (%)",
@@ -93,18 +93,6 @@ def layout(p: dict) -> html.Div:
                          html.Div(id="pf-message", className="message", role="status", style={"marginTop": "8px"})),
             ]),
         ], className="grid-wide"),
-        ui.method_note([
-            "Ứng dụng dùng giá đóng cửa phiên gần nhất trong kho, đã điều chỉnh theo sự kiện quyền. Nếu hôm nay mới hơn phiên gần "
-            "nhất trong kho và có dữ liệu khớp lệnh ghi qua WebSocket (lệnh record), trang này dùng giá khớp gần nhất "
-            "với nhãn \"Giá trong phiên\". "
-            "Các trang phân tích khác dùng giá đóng cửa. Tỷ lệ ký quỹ = (giá trị danh mục − dư nợ ròng) / giá trị danh mục. "
-            "Dư nợ ròng = dư nợ − tiền mặt. Tài sản ròng = giá trị danh mục + tiền mặt − dư nợ.",
-            "Mức giảm đến ngưỡng gọi ký quỹ = giá trị danh mục − dư nợ ròng / (1 − ngưỡng gọi ký quỹ). "
-            "Công thức giả định mọi mã giảm cùng tỷ lệ.",
-            "Số phiên bán hết = khối lượng nắm giữ / (10% × khối lượng bình quân 20 phiên × tỷ lệ khớp lịch sử của phiên giảm "
-            "sàn đầu tiên trên cùng sàn).",
-            "Ngưỡng mặc định theo SSI. Tỷ lệ có thể khác theo mã và hợp đồng. Ứng dụng không kiểm tra mã có được ký quỹ hay không.",
-        ]),
     ], className="page")
 
 
@@ -275,7 +263,7 @@ def register(app) -> None:
         try:
             port, j, msg = data.sync_from_ssi(current, journal)
         except Exception as exc:  # thiếu khóa, lỗi mạng hoặc SSI từ chối: báo lỗi, giữ nguyên dữ liệu đang dùng
-            return no_update, no_update, f"Không đồng bộ được: {exc}", "message error", *(no_update,) * 4
+            return no_update, no_update, f"Đồng bộ thất bại. {exc}", "message error", *(no_update,) * 4
         return (port, j, msg, "message ok", port["cash"] / 1e6, port["debt"] / 1e6,
                 round(port["call_ratio"] * 100, 2), round(port["force_ratio"] * 100, 2))
 
@@ -293,5 +281,5 @@ def source_chips(s) -> html.Div:
         chips.append(html.Span(f"Giá trong phiên đến {s['live_at']:%H:%M} ({s['live_count']} mã)", className="chip",
                                title="Các trang phân tích khác dùng giá đóng cửa phiên gần nhất trong kho."))
     if s["missing"]:
-        chips.append(html.Span(f"Không có giá: {', '.join(s['missing'])}", className="chip"))
+        chips.append(html.Span(f"Thiếu giá của {', '.join(s['missing'])}", className="chip"))
     return html.Div(chips, className="row")
