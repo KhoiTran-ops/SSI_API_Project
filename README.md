@@ -42,8 +42,6 @@ python -m pytest
 | Nhật ký giao dịch | Ghi nạp/rút tiền và lệnh đã khớp; cập nhật danh mục từ nhật ký |
 | Luật rủi ro | Giới hạn tự đặt: tỷ trọng một mã, một ngành, tỷ lệ ký quỹ tối thiểu, số phiên bán hết |
 
-Phương pháp, công thức, nguồn số liệu và giới hạn: [docs/thiet-ke.md](docs/thiet-ke.md).
-
 ## Dùng với tài khoản SSI của bạn
 
 1. Sao chép `.env.example` thành `.env`, điền cặp khóa FastConnect V3 (`SSI_API_KEY`, `SSI_API_SECRET`). Tệp `.env`
@@ -129,5 +127,4 @@ src/vnmkt/
   app/                  giao diện Dash
 tests/                  kiểm thử tự động (fixtures: mẫu phản hồi WebSocket thật)
 data_sample/            dữ liệu mẫu cho người chấm
-docs/thiet-ke.md        tài liệu thiết kế
 ```
